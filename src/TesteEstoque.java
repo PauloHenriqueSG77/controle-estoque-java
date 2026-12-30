@@ -87,6 +87,41 @@ public class TesteEstoque {
             verificar("persistencia sem excecao (" + erro.getMessage() + ")", false);
         }
 
+        // Banco SQLite: salvar em arquivo temporario e carregar de volta.
+        try {
+            Path arquivoBanco = Files.createTempFile("estoque-teste", ".db");
+            Files.delete(arquivoBanco); // o SQLite cria o arquivo do zero
+
+            try (BancoEstoque banco = new BancoEstoque(arquivoBanco)) {
+                verificar("banco novo comeca vazio", banco.contar() == 0);
+                banco.salvarTodos(estoque);
+                verificar("salvar todos no banco", banco.contar() == 2);
+
+                // Salvar o mesmo produto de novo atualiza, nao duplica
+                // (o nome e a chave primaria da tabela).
+                banco.salvarProduto(new Produto("Parafuso 8mm", 200, 20));
+                verificar("atualizar produto nao duplica", banco.contar() == 2);
+            }
+
+            // Fechar e reabrir: os dados continuam la.
+            Estoque doBanco = new Estoque();
+            int carregadosBanco;
+            try (BancoEstoque banco = new BancoEstoque(arquivoBanco)) {
+                carregadosBanco = banco.carregar(doBanco);
+            }
+            verificar("carregar do banco traz os produtos", carregadosBanco == 2);
+            verificar("quantidade atualizada mantida no banco",
+                    doBanco.buscar("Parafuso 8mm").getQuantidade() == 200);
+            verificar("estoque minimo mantido no banco",
+                    doBanco.buscar("Luva de protecao").getEstoqueMinimo() == 10);
+            verificar("estoque baixo mantido no banco",
+                    doBanco.buscar("Luva de protecao").estoqueBaixo());
+
+            Files.deleteIfExists(arquivoBanco);
+        } catch (Exception erro) {
+            verificar("banco sem excecao (" + erro.getMessage() + ")", false);
+        }
+
         System.out.println("\nResultado: " + passaram + "/" + total + " testes passaram");
     }
 }

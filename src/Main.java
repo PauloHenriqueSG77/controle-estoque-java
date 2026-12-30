@@ -1,6 +1,7 @@
 // Main e a tela do programa: um menu no terminal.
 // O usuario digita um numero e o programa faz a acao escolhida.
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.Scanner;
 
 public class Main {
@@ -9,20 +10,33 @@ public class Main {
         Estoque estoque = new Estoque();
         Scanner teclado = new Scanner(System.in);
 
-        // O estoque fica salvo em estoque.csv, na pasta do projeto.
-        // Ao abrir, carrega o que estava salvo. Se o arquivo ainda nao
-        // existir (primeira vez), comeca com produtos de exemplo.
-        Path arquivo = Path.of("estoque.csv");
-        int carregados = ArquivoEstoque.carregar(estoque, arquivo);
-        if (carregados > 0) {
-            System.out.println("Estoque carregado de estoque.csv: "
-                    + carregados + " produto(s).");
-        } else {
-            estoque.cadastrar(new Produto("Parafuso 8mm", 100, 20));
-            estoque.cadastrar(new Produto("Luva de protecao", 15, 10));
-            estoque.cadastrar(new Produto("Capacete", 30, 5));
-            ArquivoEstoque.salvar(estoque, arquivo);
-            System.out.println("Primeira vez: produtos de exemplo criados e salvos.");
+        // O estoque fica salvo no banco SQLite estoque.db, na pasta do
+        // projeto. Ao abrir, carrega o que estava salvo. Se o banco
+        // estiver vazio mas existir o antigo estoque.csv, migra os
+        // dados dele. Se nao houver nada (primeira vez), comeca com
+        // produtos de exemplo.
+        BancoEstoque banco;
+        try {
+            banco = new BancoEstoque(Path.of("estoque.db"));
+            int carregados = banco.carregar(estoque);
+            if (carregados > 0) {
+                System.out.println("Estoque carregado do banco estoque.db: "
+                        + carregados + " produto(s).");
+            } else if (ArquivoEstoque.carregar(estoque, Path.of("estoque.csv")) > 0) {
+                banco.salvarTodos(estoque);
+                System.out.println("Dados migrados do estoque.csv para o banco estoque.db.");
+            } else {
+                estoque.cadastrar(new Produto("Parafuso 8mm", 100, 20));
+                estoque.cadastrar(new Produto("Luva de protecao", 15, 10));
+                estoque.cadastrar(new Produto("Capacete", 30, 5));
+                banco.salvarTodos(estoque);
+                System.out.println("Primeira vez: produtos de exemplo criados e salvos no banco.");
+            }
+        } catch (SQLException erro) {
+            System.out.println("Nao consegui abrir o banco estoque.db: " + erro.getMessage());
+            System.out.println("Confira se o driver do SQLite esta na pasta lib (veja o README).");
+            teclado.close();
+            return;
         }
 
         int opcao = -1;
@@ -31,11 +45,11 @@ public class Main {
             opcao = lerNumero(teclado, "Escolha uma opcao: ");
 
             if (opcao == 1) {
-                cadastrar(teclado, estoque, arquivo);
+                cadastrar(teclado, estoque, banco);
             } else if (opcao == 2) {
-                movimentar(teclado, estoque, true, arquivo);
+                movimentar(teclado, estoque, true, banco);
             } else if (opcao == 3) {
-                movimentar(teclado, estoque, false, arquivo);
+                movimentar(teclado, estoque, false, banco);
             } else if (opcao == 4) {
                 System.out.println("\nProdutos cadastrados:");
                 estoque.listarTodos();
@@ -43,13 +57,27 @@ public class Main {
                 System.out.println("\nProdutos em estoque baixo:");
                 estoque.listarEstoqueBaixo();
             } else if (opcao == 0) {
-                ArquivoEstoque.salvar(estoque, arquivo);
-                System.out.println("Estoque salvo em estoque.csv. Encerrando. Ate mais!");
+                salvarNoBanco(banco, estoque);
+                System.out.println("Estoque salvo no banco estoque.db. Encerrando. Ate mais!");
             } else {
                 System.out.println("Opcao invalida. Digite um numero de 0 a 5.");
             }
         }
         teclado.close();
+        try {
+            banco.close();
+        } catch (SQLException erro) {
+            System.out.println("Erro ao fechar o banco: " + erro.getMessage());
+        }
+    }
+
+    // Salva o estoque inteiro no banco, avisando se der erro.
+    private static void salvarNoBanco(BancoEstoque banco, Estoque estoque) {
+        try {
+            banco.salvarTodos(estoque);
+        } catch (SQLException erro) {
+            System.out.println("Nao consegui salvar no banco: " + erro.getMessage());
+        }
     }
 
     // Mostra as opcoes do menu.
@@ -78,7 +106,7 @@ public class Main {
     }
 
     // Opcao 1: pede os dados e cadastra um produto novo.
-    private static void cadastrar(Scanner teclado, Estoque estoque, Path arquivo) {
+    private static void cadastrar(Scanner teclado, Estoque estoque, BancoEstoque banco) {
         System.out.print("Nome do produto: ");
         String nome = teclado.nextLine().trim();
         if (nome.isEmpty()) {
@@ -93,7 +121,7 @@ public class Main {
         }
         boolean cadastrou = estoque.cadastrar(new Produto(nome, quantidade, minimo));
         if (cadastrou) {
-            ArquivoEstoque.salvar(estoque, arquivo);
+            salvarNoBanco(banco, estoque);
             System.out.println("Produto cadastrado e salvo: " + nome);
         } else {
             System.out.println("Ja existe produto com esse nome. Cadastro recusado.");
@@ -101,7 +129,7 @@ public class Main {
     }
 
     // Opcoes 2 e 3: entrada (true) ou saida (false) pelo nome.
-    private static void movimentar(Scanner teclado, Estoque estoque, boolean entrada, Path arquivo) {
+    private static void movimentar(Scanner teclado, Estoque estoque, boolean entrada, BancoEstoque banco) {
         System.out.print("Nome do produto: ");
         String nome = teclado.nextLine().trim();
         if (estoque.buscar(nome) == null) {
@@ -112,7 +140,7 @@ public class Main {
         boolean deuCerto = entrada ? estoque.entrada(nome, valor)
                                    : estoque.saida(nome, valor);
         if (deuCerto) {
-            ArquivoEstoque.salvar(estoque, arquivo);
+            salvarNoBanco(banco, estoque);
             System.out.println((entrada ? "Entrada" : "Saida") + " registrada e salva.");
             System.out.println(estoque.buscar(nome));
         } else {

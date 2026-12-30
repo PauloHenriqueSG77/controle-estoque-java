@@ -1,2 +1,8 @@
+# Arquivos gerados ao rodar (nao vao para o GitHub)
 *.class
+estoque.db
+estoque.csv
 out/
+
+# Driver JDBC baixado do Maven Central (veja o README para baixar)
+lib/*.jar
