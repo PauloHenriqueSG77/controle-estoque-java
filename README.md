@@ -77,3 +77,11 @@ Buscar produto por parte do nome, relatório de estoque baixo e histórico de mo
 ## Sobre o projeto
 
 Projeto de estudo, construído com assistência de IA e revisão/teste de Paulo. Sem claim de senioridade em Java: é o primeiro projeto dele na linguagem, feito para aprender fazendo.
+
+## Parâmetros de segurança e código limpo
+
+Regra permanente dos meus projetos (definida em 30/12/2026): revisar antes de publicar — nenhum segredo no frontend, entradas validadas, consultas parametrizadas, saída escapada contra XSS, permissão conferida em acesso por id (IDOR/BOLA), servidor sem chamar endereço arbitrário (SSRF), senha só com hash forte e salt, limite contra abuso de requisições, rotas administrativas sem exposição/enumeração e erro genérico para o usuário. Código limpo: nomes claros, funções pequenas com uma responsabilidade, erro explícito, testes das regras e refatoração sem mudar comportamento. Abaixo, o que se aplica **neste** projeto — sem afirmar proteção que ele não tem.
+
+- **Aplica:** nenhum segredo no código; entradas do menu validadas (quantidade zero/negativa recusada, saída sem deixar estoque negativo, letra onde vai número pede de novo); SQLite via `PreparedStatement` com valores separados do SQL.
+- **Não se aplica:** login/senha, frontend web/XSS, IDOR/BOLA, SSRF, rate limit, rota administrativa e erro HTTP — é programa de terminal local, um usuário, sem rede. Quem tem acesso ao computador tem acesso ao `estoque.db`; não é controle de acesso.
+- **Código limpo:** classes com responsabilidade separada (`Produto`, `Estoque`, `BancoEstoque`, `Main`), regras testadas (23/23) e migração CSV→SQLite documentada.
