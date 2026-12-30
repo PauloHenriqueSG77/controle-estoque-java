@@ -1,5 +1,6 @@
 // Main e a tela do programa: um menu no terminal.
 // O usuario digita um numero e o programa faz a acao escolhida.
+import java.nio.file.Path;
 import java.util.Scanner;
 
 public class Main {
@@ -8,10 +9,21 @@ public class Main {
         Estoque estoque = new Estoque();
         Scanner teclado = new Scanner(System.in);
 
-        // Produtos de exemplo, para o menu ja comecar com dados.
-        estoque.cadastrar(new Produto("Parafuso 8mm", 100, 20));
-        estoque.cadastrar(new Produto("Luva de protecao", 15, 10));
-        estoque.cadastrar(new Produto("Capacete", 30, 5));
+        // O estoque fica salvo em estoque.csv, na pasta do projeto.
+        // Ao abrir, carrega o que estava salvo. Se o arquivo ainda nao
+        // existir (primeira vez), comeca com produtos de exemplo.
+        Path arquivo = Path.of("estoque.csv");
+        int carregados = ArquivoEstoque.carregar(estoque, arquivo);
+        if (carregados > 0) {
+            System.out.println("Estoque carregado de estoque.csv: "
+                    + carregados + " produto(s).");
+        } else {
+            estoque.cadastrar(new Produto("Parafuso 8mm", 100, 20));
+            estoque.cadastrar(new Produto("Luva de protecao", 15, 10));
+            estoque.cadastrar(new Produto("Capacete", 30, 5));
+            ArquivoEstoque.salvar(estoque, arquivo);
+            System.out.println("Primeira vez: produtos de exemplo criados e salvos.");
+        }
 
         int opcao = -1;
         while (opcao != 0) {
@@ -19,11 +31,11 @@ public class Main {
             opcao = lerNumero(teclado, "Escolha uma opcao: ");
 
             if (opcao == 1) {
-                cadastrar(teclado, estoque);
+                cadastrar(teclado, estoque, arquivo);
             } else if (opcao == 2) {
-                movimentar(teclado, estoque, true);
+                movimentar(teclado, estoque, true, arquivo);
             } else if (opcao == 3) {
-                movimentar(teclado, estoque, false);
+                movimentar(teclado, estoque, false, arquivo);
             } else if (opcao == 4) {
                 System.out.println("\nProdutos cadastrados:");
                 estoque.listarTodos();
@@ -31,7 +43,8 @@ public class Main {
                 System.out.println("\nProdutos em estoque baixo:");
                 estoque.listarEstoqueBaixo();
             } else if (opcao == 0) {
-                System.out.println("Encerrando. Ate mais!");
+                ArquivoEstoque.salvar(estoque, arquivo);
+                System.out.println("Estoque salvo em estoque.csv. Encerrando. Ate mais!");
             } else {
                 System.out.println("Opcao invalida. Digite um numero de 0 a 5.");
             }
@@ -65,7 +78,7 @@ public class Main {
     }
 
     // Opcao 1: pede os dados e cadastra um produto novo.
-    private static void cadastrar(Scanner teclado, Estoque estoque) {
+    private static void cadastrar(Scanner teclado, Estoque estoque, Path arquivo) {
         System.out.print("Nome do produto: ");
         String nome = teclado.nextLine().trim();
         if (nome.isEmpty()) {
@@ -80,14 +93,15 @@ public class Main {
         }
         boolean cadastrou = estoque.cadastrar(new Produto(nome, quantidade, minimo));
         if (cadastrou) {
-            System.out.println("Produto cadastrado: " + nome);
+            ArquivoEstoque.salvar(estoque, arquivo);
+            System.out.println("Produto cadastrado e salvo: " + nome);
         } else {
             System.out.println("Ja existe produto com esse nome. Cadastro recusado.");
         }
     }
 
     // Opcoes 2 e 3: entrada (true) ou saida (false) pelo nome.
-    private static void movimentar(Scanner teclado, Estoque estoque, boolean entrada) {
+    private static void movimentar(Scanner teclado, Estoque estoque, boolean entrada, Path arquivo) {
         System.out.print("Nome do produto: ");
         String nome = teclado.nextLine().trim();
         if (estoque.buscar(nome) == null) {
@@ -98,7 +112,8 @@ public class Main {
         boolean deuCerto = entrada ? estoque.entrada(nome, valor)
                                    : estoque.saida(nome, valor);
         if (deuCerto) {
-            System.out.println((entrada ? "Entrada" : "Saida") + " registrada.");
+            ArquivoEstoque.salvar(estoque, arquivo);
+            System.out.println((entrada ? "Entrada" : "Saida") + " registrada e salva.");
             System.out.println(estoque.buscar(nome));
         } else {
             System.out.println("Nao deu: valor invalido ou estoque insuficiente.");

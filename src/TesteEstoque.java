@@ -1,5 +1,7 @@
 // Testes simples das regras do estoque, sem biblioteca externa.
 // Cada verificacao imprime OK ou FALHOU, e no fim o total.
+import java.nio.file.Files;
+import java.nio.file.Path;
 public class TesteEstoque {
 
     private static int total = 0;
@@ -50,6 +52,40 @@ public class TesteEstoque {
 
         // Produto que nao existe nao movimenta.
         verificar("produto inexistente recusado", !estoque.entrada("Inexistente", 10));
+
+        // Persistencia: salvar em arquivo e carregar de volta (round-trip).
+        try {
+            Path arquivoTeste = Files.createTempFile("estoque-teste", ".csv");
+            verificar("salvar em arquivo", ArquivoEstoque.salvar(estoque, arquivoTeste));
+
+            Estoque recarregado = new Estoque();
+            int carregados = ArquivoEstoque.carregar(recarregado, arquivoTeste);
+            verificar("carregar do arquivo traz os produtos", carregados == 2);
+            verificar("quantidade mantida apos recarregar",
+                    recarregado.buscar("Parafuso 8mm").getQuantidade() == 150
+                    && recarregado.buscar("Luva de protecao").getQuantidade() == 7);
+            verificar("estoque minimo mantido apos recarregar",
+                    recarregado.buscar("Luva de protecao").getEstoqueMinimo() == 10);
+
+            // Arquivo que nao existe: carrega zero, sem quebrar.
+            Estoque vazio = new Estoque();
+            verificar("arquivo inexistente nao quebra",
+                    ArquivoEstoque.carregar(vazio, Path.of("nao-existe-estoque.csv")) == 0);
+
+            // Arquivo corrompido: linha ruim e ignorada, linha boa entra.
+            Path corrompido = Files.createTempFile("estoque-corrompido", ".csv");
+            Files.writeString(corrompido,
+                    "linha quebrada\nTrena;5;2\nQuantidade errada;abc;1\n");
+            Estoque parcial = new Estoque();
+            verificar("arquivo corrompido nao quebra e aproveita linha boa",
+                    ArquivoEstoque.carregar(parcial, corrompido) == 1
+                    && parcial.buscar("Trena").getQuantidade() == 5);
+
+            Files.deleteIfExists(arquivoTeste);
+            Files.deleteIfExists(corrompido);
+        } catch (Exception erro) {
+            verificar("persistencia sem excecao (" + erro.getMessage() + ")", false);
+        }
 
         System.out.println("\nResultado: " + passaram + "/" + total + " testes passaram");
     }

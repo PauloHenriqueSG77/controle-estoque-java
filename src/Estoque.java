@@ -45,6 +45,11 @@ public class Estoque {
         return produto.saida(valor);
     }
 
+    // Lista de produtos, usada para salvar em arquivo.
+    public List<Produto> getProdutos() {
+        return produtos;
+    }
+
     // Lista todos os produtos cadastrados.
     public void listarTodos() {
         if (produtos.isEmpty()) {
